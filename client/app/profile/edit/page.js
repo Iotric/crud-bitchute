@@ -29,7 +29,7 @@ function EditProfile() {
   const [form, setForm] = useState({
     name: user.name,
     username: user.username,
-    email: user.email,
+    email: user.email || '',
     avatarUrl: user.avatarUrl || '',
     bio: user.bio || '',
     country: user.country || '',

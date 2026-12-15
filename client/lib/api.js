@@ -1,32 +1,38 @@
-// Small fetch wrapper. Always calls relative /api/... (proxied to Express by next.config.mjs).
-export const TOKEN_KEY = 'token';
-
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || '';
+let csrfToken = '';
 let onUnauthorized = null;
+
 export function setUnauthorizedHandler(fn) {
   onUnauthorized = fn;
 }
 
-export function getToken() {
-  if (typeof window === 'undefined') return null;
-  return localStorage.getItem(TOKEN_KEY);
+export async function loadAuthConfig() {
+  const res = await fetch(`${API_BASE_URL}/api/auth/config`, {
+    credentials: 'include',
+    cache: 'no-store',
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || 'Could not load authentication configuration.');
+  csrfToken = data.csrf;
+  return data;
 }
 
-/**
- * api('/users/me', { method: 'PATCH', body: {...} })
- * Throws an Error with the server's message on failure.
- * Pass skipAuthRedirect for calls where a 401 means "wrong password", not "logged out".
- */
-export async function api(path, { method = 'GET', body, skipAuthRedirect = false } = {}) {
-  const token = getToken();
+export async function api(path, { method = 'GET', body, skipAuthRedirect = false, idempotencyKey } = {}) {
   const headers = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
-  if (token) headers.Authorization = `Bearer ${token}`;
+  if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
+  if (!['GET', 'HEAD'].includes(method)) {
+    if (!csrfToken) await loadAuthConfig();
+    headers['x-csrf-token'] = csrfToken;
+  }
 
   let res;
   try {
-    res = await fetch(`/api${path}`, {
+    res = await fetch(`${API_BASE_URL}/api${path}`, {
       method,
       headers,
+      credentials: 'include',
+      cache: 'no-store',
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch {
@@ -34,13 +40,11 @@ export async function api(path, { method = 'GET', body, skipAuthRedirect = false
   }
 
   const data = await res.json().catch(() => ({}));
-
   if (!res.ok) {
-    if (res.status === 401 && token && !skipAuthRedirect && onUnauthorized) onUnauthorized();
-    const err = new Error(data.message || 'Something went wrong. Please try again.');
-    err.status = res.status;
-    throw err;
+    if (res.status === 401 && !skipAuthRedirect && onUnauthorized) onUnauthorized();
+    const error = new Error(data.message || data.error || 'Something went wrong. Please try again.');
+    error.status = res.status;
+    throw error;
   }
-
   return data;
 }

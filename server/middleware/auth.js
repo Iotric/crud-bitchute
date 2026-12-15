@@ -1,19 +1,19 @@
-import jwt from 'jsonwebtoken';
-import config from '../config.js';
+import { prisma } from '../db.js';
 
-export default function requireAuth(req, res, next) {
-  const header = req.headers.authorization || '';
-  const [scheme, token] = header.split(' ');
+export default async function requireAuth(req, res, next) {
+  const userId = req.session?.userId;
+  if (!userId) return res.status(401).json({ message: 'Please log in' });
 
-  if (scheme !== 'Bearer' || !token) {
-    return res.status(401).json({ message: 'Please log in' });
-  }
-
-  try {
-    const payload = jwt.verify(token, config.jwtSecret);
-    req.userId = payload.sub;
-    next();
-  } catch {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user || user.status !== 'active') {
     return res.status(401).json({ message: 'Your session has expired. Please log in again' });
   }
+
+  req.user = user;
+  next();
+}
+
+export function requireAdmin(req, res, next) {
+  if (req.session?.admin) return next();
+  return res.status(403).json({ message: 'Administrator access required.' });
 }

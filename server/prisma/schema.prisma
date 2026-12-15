@@ -1,0 +1,108 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserStatus {
+  active
+  disabled
+}
+
+enum AuthIntent {
+  register
+  login
+  reauthenticate
+}
+
+model User {
+  id                   String          @id @default(uuid()) @db.Uuid
+  name                 String          @db.VarChar(50)
+  username             String          @unique @db.VarChar(20)
+  email                String?         @unique @db.VarChar(320)
+  passwordHash         String?         @map("password_hash")
+  avatarUrl            String          @default("") @map("avatar_url")
+  bio                  String          @default("") @db.VarChar(300)
+  country              String          @default("") @db.VarChar(100)
+  onboarded            Boolean         @default(false)
+  status               UserStatus      @default(active)
+  legacyMongoId        String?         @unique @map("legacy_mongo_id") @db.VarChar(24)
+  createdAt            DateTime        @default(now()) @map("created_at")
+  updatedAt            DateTime        @updatedAt @map("updated_at")
+  lastLoginAt          DateTime?       @map("last_login_at")
+  walletBindings       WalletBinding[]
+  authChallenges       AuthChallenge[]
+
+  @@index([status])
+  @@index([createdAt])
+  @@map("users")
+}
+
+model WalletBinding {
+  id                String     @id @default(uuid()) @db.Uuid
+  userId            String     @map("user_id") @db.Uuid
+  namespace         String
+  chainId           String     @map("chain_id")
+  normalizedAddress String     @map("normalized_address")
+  status            UserStatus @default(active)
+  createdAt         DateTime   @default(now()) @map("created_at")
+  updatedAt         DateTime   @updatedAt @map("updated_at")
+  user              User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([namespace, chainId, normalizedAddress])
+  @@index([userId, status])
+  @@map("wallet_bindings")
+}
+
+model AuthChallenge {
+  id           String     @id @default(uuid()) @db.Uuid
+  sessionId    String     @map("pre_session_id")
+  userId       String?    @map("user_id") @db.Uuid
+  intent       AuthIntent
+  message      String
+  nonce        String
+  expiresAt    DateTime   @map("expires_at")
+  usedAt       DateTime?  @map("used_at")
+  createdAt    DateTime   @default(now()) @map("created_at")
+  user         User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+  @@index([expiresAt])
+  @@map("auth_challenges")
+}
+
+model AuthRequest {
+  sessionId String   @map("pre_session_id")
+  key       String   @db.VarChar(100)
+  digest    String   @db.Char(64)
+  result    Json
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@id([sessionId, key])
+  @@map("auth_requests")
+}
+
+model Session {
+  sid       String   @id
+  data      Json
+  expiresAt DateTime @map("expires_at")
+
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model AuditLog {
+  id           String   @id @default(uuid()) @db.Uuid
+  actorType    String   @map("actor_type")
+  actorId      String?  @map("actor_id")
+  targetUserId String?  @map("target_user_id") @db.Uuid
+  action       String
+  metadata     Json?
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([targetUserId, createdAt])
+  @@map("audit_logs")
+}

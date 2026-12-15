@@ -8,6 +8,7 @@ import { GuestOnly } from '@/components/ProtectedRoute';
 import Card from '@/components/Card';
 import Input from '@/components/Input';
 import Button from '@/components/Button';
+import WalletAuthPanel from '@/components/WalletAuthPanel';
 
 export default function LoginPage() {
   return (
@@ -37,7 +38,7 @@ function LoginForm() {
     setLoading(true);
     try {
       const data = await api('/auth/login', { method: 'POST', body: { email, password } });
-      login(data.token, data.user); // GuestOnly redirects to onboarding or profile
+      await login(data.user); // GuestOnly redirects to onboarding or profile
     } catch (err) {
       setFormError(err.message);
       setLoading(false);
@@ -58,6 +59,8 @@ function LoginForm() {
           <Button type="submit" loading={loading} className="w-full">Log in</Button>
         </form>
       </Card>
+      <div className="my-6 flex items-center gap-3 text-xs text-slate-400"><span className="h-px flex-1 bg-slate-200" />OR<span className="h-px flex-1 bg-slate-200" /></div>
+      <WalletAuthPanel mode="login" />
       <p className="mt-6 text-center text-sm text-slate-600">
         New here? <Link href="/signup" className="font-semibold text-indigo-600 hover:text-indigo-500">Create an account</Link>
       </p>

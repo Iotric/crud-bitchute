@@ -1,19 +1,13 @@
-import mongoose from 'mongoose';
-import config from './config.js';
+import { PrismaClient } from '@prisma/client';
 
-// Reuse one connection across requests (important on Vercel, where the function instance is reused).
-let connecting = null;
+const globalForPrisma = globalThis;
+export const prisma = globalForPrisma.__accountlyPrisma || new PrismaClient();
+if (process.env.NODE_ENV !== 'production') globalForPrisma.__accountlyPrisma = prisma;
 
 export function connectDB() {
-  if (mongoose.connection.readyState === 1) return Promise.resolve();
-  if (!connecting) {
-    connecting = mongoose
-      .connect(config.mongodbUri)
-      .then(() => console.log('MongoDB connected'))
-      .catch((err) => {
-        connecting = null; // allow a retry on the next request
-        throw err;
-      });
-  }
-  return connecting;
+  return prisma.$connect();
+}
+
+export function disconnectDB() {
+  return prisma.$disconnect();
 }

@@ -1,43 +1,62 @@
 import { Router } from 'express';
-import User from '../models/User.js';
+import { rateLimit } from 'express-rate-limit';
+import { prisma } from '../db.js';
 import { firstError } from '../validate.js';
-import { signToken, duplicateMessage } from '../utils.js';
+import {
+  duplicateMessage,
+  establishSession,
+  hashPassword,
+  publicUser,
+  verifyPassword,
+} from '../utils.js';
+import { fail } from '../lib/errors.js';
 
 const router = Router();
+const loginLimit = rateLimit({ windowMs: 60_000, limit: 20, standardHeaders: 'draft-7', legacyHeaders: false });
 
 router.post('/signup', async (req, res) => {
   const body = req.body || {};
   const error = firstError(body, ['name', 'username', 'email', 'password']);
-  if (error) return res.status(400).json({ message: error });
+  if (error) fail(400, error);
 
   const email = body.email.trim().toLowerCase();
   const username = body.username.trim().toLowerCase();
-
-  if (await User.exists({ email })) return res.status(409).json({ message: 'Email already in use' });
-  if (await User.exists({ username })) return res.status(409).json({ message: 'Username taken' });
+  if (await prisma.user.findUnique({ where: { email } })) fail(409, 'Email already in use');
+  if (await prisma.user.findUnique({ where: { username } })) fail(409, 'Username taken');
 
   try {
-    const user = await User.create({ name: body.name.trim(), username, email, password: body.password });
-    res.status(201).json({ token: signToken(user._id), user });
-  } catch (err) {
-    const dup = duplicateMessage(err);
-    if (dup) return res.status(409).json({ message: dup });
-    throw err;
+    const user = await prisma.user.create({
+      data: {
+        name: body.name.trim(),
+        username,
+        email,
+        passwordHash: await hashPassword(body.password),
+        lastLoginAt: new Date(),
+      },
+    });
+    await establishSession(req, { userId: user.id, authMethod: 'password' });
+    res.status(201).json({ user: publicUser(user) });
+  } catch (error) {
+    const duplicate = duplicateMessage(error);
+    if (duplicate) fail(409, duplicate);
+    throw error;
   }
 });
 
-router.post('/login', async (req, res) => {
+router.post('/login', loginLimit, async (req, res) => {
   const { email, password } = req.body || {};
   if (typeof email !== 'string' || typeof password !== 'string' || !email || !password) {
-    return res.status(400).json({ message: 'Email and password are required' });
+    fail(400, 'Email and password are required');
   }
 
-  const user = await User.findOne({ email: email.trim().toLowerCase() }).select('+password');
-  if (!user || !(await user.checkPassword(password))) {
-    return res.status(401).json({ message: 'Invalid email or password' });
+  const user = await prisma.user.findUnique({ where: { email: email.trim().toLowerCase() } });
+  if (!user || user.status !== 'active' || !(await verifyPassword(password, user.passwordHash))) {
+    fail(401, 'Invalid email or password');
   }
 
-  res.json({ token: signToken(user._id), user });
+  const updated = await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+  await establishSession(req, { userId: user.id, authMethod: 'password' });
+  res.json({ user: publicUser(updated) });
 });
 
 export default router;

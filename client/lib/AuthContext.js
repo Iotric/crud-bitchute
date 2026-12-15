@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { api, getToken, setUnauthorizedHandler, TOKEN_KEY } from './api';
+import { api, loadAuthConfig, setUnauthorizedHandler } from './api';
 
 const AuthContext = createContext(null);
 
@@ -11,34 +11,34 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // Every logout navigates somewhere, so pages never get stuck on a protected route.
-  const logout = useCallback(
-    (redirectTo = '/login') => {
-      localStorage.removeItem(TOKEN_KEY);
+  const logout = useCallback(async (redirectTo = '/login') => {
+    try {
+      await api('/auth/logout', { method: 'POST', body: {}, skipAuthRedirect: true });
+    } finally {
       setUser(null);
       router.replace(redirectTo);
-    },
-    [router]
-  );
+    }
+  }, [router]);
 
-  const login = useCallback((token, nextUser) => {
-    localStorage.setItem(TOKEN_KEY, token);
+  const login = useCallback(async (nextUser) => {
+    await loadAuthConfig();
     setUser(nextUser);
   }, []);
 
   useEffect(() => {
-    setUnauthorizedHandler(() => logout('/login'));
-  }, [logout]);
+    setUnauthorizedHandler(() => {
+      setUser(null);
+      router.replace('/login');
+    });
+  }, [router]);
 
-  // Load the current user once on app start.
   useEffect(() => {
-    if (!getToken()) {
-      setLoading(false);
-      return;
-    }
-    api('/users/me')
+    api('/users/me', { skipAuthRedirect: true })
       .then((data) => setUser(data.user))
-      .catch(() => localStorage.removeItem(TOKEN_KEY))
+      .catch((error) => {
+        if (error.status !== 401) console.error(error.message);
+        setUser(null);
+      })
       .finally(() => setLoading(false));
   }, []);
 

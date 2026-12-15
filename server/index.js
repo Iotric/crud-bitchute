@@ -1,17 +1,19 @@
 import app from './app.js';
 import config from './config.js';
-import { connectDB } from './db.js';
+import { connectDB, disconnectDB } from './db.js';
 
-// On Vercel the exported app is the request handler. Locally we connect first, then listen.
-if (!config.isVercel) {
-  connectDB()
-    .then(() => {
-      app.listen(config.port, () => console.log(`API listening on http://localhost:${config.port}`));
-    })
-    .catch((err) => {
-      console.error('Could not connect to MongoDB:', err.message);
-      process.exit(1);
-    });
+await connectDB();
+const server = app.listen(config.port, config.host, () => {
+  console.log(`Accountly API listening on http://${config.host}:${config.port}`);
+});
+
+async function shutdown() {
+  server.close(async () => {
+    await disconnectDB();
+    process.exit(0);
+  });
 }
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);
 
 export default app;
