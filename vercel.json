@@ -4,14 +4,10 @@
     "client": {
       "root": "client",
       "framework": "nextjs"
-    },
-    "server": {
-      "root": "server",
-      "framework": "express"
     }
   },
   "rewrites": [
-    { "source": "/api/(.*)", "destination": { "service": "server" } },
+    { "source": "/api/(.*)", "destination": "https://api.afhe.io/api/$1" },
     { "source": "/(.*)", "destination": { "service": "client" } }
   ]
 }
