@@ -8,7 +8,9 @@ let modalPromise;
 export function getWalletModal() {
   if (!modalPromise) {
     modalPromise = (async () => {
-      const projectId = process.env.NEXT_PUBLIC_REOWN_PROJECT_ID?.trim();
+      // Reown Project IDs are public browser identifiers. Reuse the walletlogin
+      // project by default; deployments can override it with their own project.
+      const projectId = process.env.NEXT_PUBLIC_REOWN_PROJECT_ID?.trim() || 'a5498791a3ace64d6c1fb542a5a659bf';
       if (!projectId) throw new Error('Wallet connection is not configured.');
       const [{ createAppKit }, { EthersAdapter }, { sepolia }] = await Promise.all([
         import('@reown/appkit'),
