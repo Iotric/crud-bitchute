@@ -30,6 +30,28 @@ export function stableWalletIds(sessionId, idempotencyKey) {
   return { walletBindingId: id, ciphertextId: id };
 }
 
+export async function findWalletBindingIdByCiphertext({ identity, encrypted }, query = queryDataxx) {
+  // The aggregate shape forces CipherString equality through DataXX's FHE
+  // evaluator. A plain SELECT byte-compares probabilistic ciphertexts on some
+  // deployed versions and can silently miss an otherwise matching wallet.
+  const rows = await query(
+    `SELECT wallet_binding_id, COUNT(*) AS match_count
+       FROM wallet_address_ciphertexts
+      WHERE namespace = ? AND chain_id = ? AND address_ciphertext = ?
+      GROUP BY wallet_binding_id`,
+    [identity.namespace, identity.chainId, dataxxEnvelope(encrypted)],
+  );
+  if (rows.length === 0) return null;
+  if (rows.length !== 1) {
+    fail(409, 'The encrypted wallet matches multiple accounts.', { code: 'WALLET_CIPHERTEXT_AMBIGUOUS' });
+  }
+  const walletBindingId = String(rows[0]?.wallet_binding_id || '').toLowerCase();
+  if (!walletBindingId) {
+    fail(503, 'Encrypted wallet storage returned an invalid match.', { code: 'WALLET_CIPHERTEXT_MATCH_INVALID' });
+  }
+  return walletBindingId;
+}
+
 function storedEncodingMatches(actual, encrypted) {
   const stored = Buffer.isBuffer(actual) ? actual : Buffer.from(actual || '');
   return stored.equals(Buffer.from(encrypted.der.toString('hex'), 'utf8'));

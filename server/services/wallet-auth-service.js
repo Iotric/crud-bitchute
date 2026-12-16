@@ -76,7 +76,10 @@ export async function verifyWalletChallenge({ challengeId, signature, intent, se
     chainId: String(message.chainId),
     normalizedAddress: message.address.toLowerCase(),
   };
-  const binding = await prisma.walletBinding.findUnique({
+  // Login identity is resolved by DataXX ciphertext equality after signature
+  // verification. Registration preflight and reauthentication keep their
+  // existing plaintext binding checks.
+  const binding = intent === 'login' ? null : await prisma.walletBinding.findUnique({
     where: {
       namespace_chainId_normalizedAddress: {
         namespace: identity.namespace,

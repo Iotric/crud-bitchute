@@ -6,8 +6,10 @@ import requireAuth from '../middleware/auth.js';
 import { establishSession, publicUser, walletUsername } from '../utils.js';
 import { fail } from '../lib/errors.js';
 import { getWalletCryptoConfig, validateEncryptedWallet } from '../lib/wallet-crypto-config.js';
+import { encryptVerifiedWalletAddress } from '../lib/wallet-address-encryptor.js';
 import {
   compensateWalletCiphertext,
+  findWalletBindingIdByCiphertext,
   prewriteWalletCiphertext,
   stableWalletIds,
 } from '../services/wallet-ciphertext-service.js';
@@ -70,6 +72,7 @@ async function registerOrLogin(req, res, intent) {
 
   const verified = await verifyWalletChallenge({ challengeId, signature, intent, sessionId: req.sessionID });
   let ciphertextWrite = null;
+  let ciphertextLogin = null;
   if (intent === 'register') {
     const cryptoConfig = await getWalletCryptoConfig();
     if (cryptoConfig.enabled) {
@@ -82,16 +85,41 @@ async function registerOrLogin(req, res, intent) {
       });
       ciphertextWrite = { ...ids, encrypted, canCompensate: !prewrite.reused };
     }
+  } else {
+    const cryptoConfig = await getWalletCryptoConfig();
+    if (cryptoConfig.enabled) {
+      // Never trust a client-supplied login ciphertext: it is not bound to the
+      // SIWE signer. Encrypt the address recovered from the verified signature.
+      const encrypted = await encryptVerifiedWalletAddress(
+        verified.identity.normalizedAddress,
+        cryptoConfig,
+      );
+      ciphertextLogin = {
+        walletBindingId: await findWalletBindingIdByCiphertext({
+          identity: verified.identity,
+          encrypted,
+        }),
+      };
+    }
   }
 
   let result;
   try {
     result = await prisma.$transaction(async (tx) => {
     await consumeChallenge(tx, verified.challenge);
-    const binding = await tx.walletBinding.findUnique({
-      where: { namespace_chainId_normalizedAddress: verified.identity },
-      include: { user: true },
-    });
+    // Once encrypted login is enabled, a missing DataXX match stays missing;
+    // never fall back to normalized_address and never bypass a DataXX error.
+    const binding = intent === 'login' && ciphertextLogin
+      ? (ciphertextLogin.walletBindingId
+        ? await tx.walletBinding.findUnique({
+          where: { id: ciphertextLogin.walletBindingId },
+          include: { user: true },
+        })
+        : null)
+      : await tx.walletBinding.findUnique({
+        where: { namespace_chainId_normalizedAddress: verified.identity },
+        include: { user: true },
+      });
 
     let user;
     if (intent === 'register') {

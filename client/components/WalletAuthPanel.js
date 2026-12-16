@@ -132,6 +132,7 @@ export default function WalletAuthPanel({ mode }) {
         setStatus(result.canRegister ? 'Wallet verified. Complete registration to create your account.' : 'This wallet is already registered. Switch to sign in.');
         if (!result.canRegister) setError('This wallet is already registered.');
       } else {
+        setStatus('Verifying the signed wallet and matching its encrypted address…');
         const result = await api('/wallet-auth/login', {
           method: 'POST',
           body: { challengeId: currentDraft.challengeId, signature: currentDraft.signature },

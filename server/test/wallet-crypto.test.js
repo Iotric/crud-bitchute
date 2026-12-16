@@ -61,3 +61,67 @@ test('derives stable UUID-shaped binding and ciphertext IDs for safe retries', (
   assert.match(first.walletBindingId, /^[a-f0-9]{8}-[a-f0-9]{4}-5[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
   assert.equal(first.walletBindingId, first.ciphertextId);
 });
+
+const { findWalletBindingIdByCiphertext } = await import('../services/wallet-ciphertext-service.js');
+const loginIdentity = {
+  namespace: 'eip155',
+  chainId: '11155111',
+  normalizedAddress: '0x37e4034b8d075af3265f69b1f7ab8ff679159046',
+};
+const loginEncrypted = validateEncryptedWallet(valid, published);
+
+test('finds a wallet binding through DataXX FHE ciphertext equality without a plaintext predicate', async () => {
+  const calls = [];
+  const bindingId = '37e4034b-8d07-5af3-965f-69b1f7ab8f67';
+  const actual = await findWalletBindingIdByCiphertext(
+    { identity: loginIdentity, encrypted: loginEncrypted },
+    async (sql, values) => {
+      calls.push({ sql, values });
+      return [{ wallet_binding_id: bindingId.toUpperCase(), match_count: 1 }];
+    },
+  );
+
+  assert.equal(actual, bindingId);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].sql, /address_ciphertext = \?/);
+  assert.match(calls[0].sql, /COUNT\(\*\) AS match_count/);
+  assert.match(calls[0].sql, /GROUP BY wallet_binding_id/);
+  assert.deepEqual(calls[0].values.slice(0, 2), ['eip155', '11155111']);
+  assert.match(calls[0].values[2], /^__dataxx_ciphertext_v1__:/);
+  assert.equal(calls[0].sql.includes(loginIdentity.normalizedAddress), false);
+  assert.equal(calls[0].values.includes(loginIdentity.normalizedAddress), false);
+});
+
+test('returns no binding when the encrypted address has no DataXX match', async () => {
+  const actual = await findWalletBindingIdByCiphertext(
+    { identity: loginIdentity, encrypted: loginEncrypted },
+    async () => [],
+  );
+  assert.equal(actual, null);
+});
+
+test('rejects ambiguous ciphertext matches instead of selecting an arbitrary account', async () => {
+  await assert.rejects(
+    findWalletBindingIdByCiphertext(
+      { identity: loginIdentity, encrypted: loginEncrypted },
+      async () => [{ wallet_binding_id: 'binding-1' }, { wallet_binding_id: 'binding-2' }],
+    ),
+    (error) => error.status === 409 && error.details?.code === 'WALLET_CIPHERTEXT_AMBIGUOUS',
+  );
+});
+
+test('propagates DataXX login failures without a plaintext fallback query', async () => {
+  const failure = new Error('DataXX unavailable');
+  let queries = 0;
+  await assert.rejects(
+    findWalletBindingIdByCiphertext(
+      { identity: loginIdentity, encrypted: loginEncrypted },
+      async () => {
+        queries += 1;
+        throw failure;
+      },
+    ),
+    (error) => error === failure,
+  );
+  assert.equal(queries, 1);
+});
