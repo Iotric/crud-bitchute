@@ -1,6 +1,6 @@
 # Accountly 钱包地址 DataXX/FHE 密文化实施计划
 
-> 文档状态：实施基准草案
+> 文档状态：第一阶段浏览器端到端双写已验收；生产化与第二阶段待实施
 >
 > 编制日期：2026-12-16
 >
@@ -33,22 +33,25 @@
 - 业务密文服务已完整通过固定 UUID 预写、固定 ID 重试复用、存储字节一致性和补偿删除，返回 `ACCOUNTLY_SECURE_WALLET_SERVICE_OK prewrite=yes retry_reused=yes byte_exact=yes compensation=yes`。
 - Accountly v2 已部署并通过 systemd 切换，v1 文件和旧服务单元备份仍保留。当前后端以 `WALLET_PRIVACY_MODE=dual_write` 运行，本地及 `https://api.afhe.io/api/health/ready` 健康检查通过。
 - 公钥发布已验证：13,050,571 字节，SHA-256 为 `8ecbb8f12d8f58b026299bdacfb41306dc5ed8e4dfd23f1dac19ad030d11346f`。WASM 发布清单配置有效，WASM 为 59,840 字节，JS glue 为 85,100 字节；服务器只发布公钥，不发布私钥。
+- 提交 `5574d6b` 已推送到 `main`，Vercel 已发布新版前端和静态 WASM 资源。
+- **线上浏览器端到端注册双写已通过。** 使用新的 Sepolia 测试钱包完成连接、真实签名、验签、公钥下载、浏览器 WASM 加密和注册，账户成功创建并进入 onboarding/profile。本次环境中，约 13 MB 公钥从下载到可提交注册约耗时 94 秒；这只是单次实测，不作为性能承诺。
+- 数据库以管理身份只读核验：该钱包仅返回一条绑定，`wallet_binding_id = ciphertext_id`，`address_ciphertext` 的 `BYTEA` 存储长度为 4,846 字节，`key_generation = keyxx-poc-modern-v1`，`cipher_format = keyxx-cipherstring-asn1`；未输出密文内容。
+- 已退出并使用同一新钱包重新登录，成功回到原账户资料页。登录请求只提交挑战 ID 和签名，不携带密文，也不需要重新初始化 WASM。
 
 ### 0.2 尚未通过或尚未实施的项目
 
-- **线上浏览器完整注册双写尚未验收。** 新版前端和静态 WASM 文件尚未提交、推送并发布到 Vercel；必须完成浏览器钱包签名注册后，核验新 `wallet_binding.id` 与密文记录一致，才能宣称端到端链路完成。
+- 浏览器验收首次遇到空 `encryptedWallet` 被写入草稿、后续重试继续复用空值的问题；刷新页面并重新签名后完整链路通过。该问题已在本地修复：空结果不再作为已完成的加密尝试缓存，有效密文和幂等键在临时失败后继续复用。新增两项异常恢复测试后，前端 5 项测试全部通过，完整 Webpack 生产构建也已通过；修复尚未提交、推送或发布，线上异常重试仍待新版本验收。
 - 当前是第一阶段双写，`wallet_bindings.normalized_address` 仍保存明文地址；第二阶段 HMAC 登录索引、历史回填和明文移除尚未实施，因此不能宣称数据库已不再暴露钱包地址。
 - DataXX 当前仍是受控 tmux 会话中的独立实例，不是生产 systemd 服务。生产 TLS/mTLS、持久化清理任务、监控、备份恢复和告警尚未完成。
 - 完整 `go test ./... -count=1` 仍非全绿。已有记录包括 fraction 能力、pattern predicate、空字符串 NULL sentinel、fraction round 精度差异，以及部分测试进程被系统杀死。这些结果不能记为通过，也不得以本次 CipherString 链路成功替代上游完整回归。
-- 本机 Next.js 16.4.6 默认 Turbopack 构建受本机 `process.execPath` 指向桌面程序影响，CSS 工作进程报错；Webpack 生产构建已成功。该现象尚未被证明是业务代码缺陷。
+- 本轮构建最初因本机 `process.execPath` 指向桌面程序而出现 Crashpad 工作进程异常；改用独立 Node 后又遇到内存分配失败。可用分页虚拟内存恢复至约 3.7 GB 后，使用独立 Node 和 4 GB 堆上限重新执行 Webpack 构建，编译、类型检查、页面数据收集、9 个静态页面生成及构建追踪全部通过。早期失败保留为环境诊断记录，不覆盖最终成功结论。
 
 ### 0.3 下一阶段入口
 
-1. 提交并推送新版前端、后端和静态 WASM 文件，确认 Vercel 发布完成；任何包含私钥、密码、DSN 或原始密钥材料的参考目录均不得提交。
-2. 由用户在浏览器中完成一次新钱包注册签名，再测试同一钱包登录；登录请求不得携带密文。
-3. 验收密文记录与新建 `wallet_binding.id` 一致、存储十六进制解码后与浏览器密文一致；验证重复请求复用及失败补偿。
-4. 将 DataXX 业务实例迁移为受控 systemd 服务，增加孤立记录清理、运行监控、备份和回滚演练。
-5. 将完整 Go 测试中的既有失败单列为上游兼容任务，不跳过失败包或混用旧核心库替代修复。
+1. 提交并推送本次重试修复，确认 Vercel 发布后在浏览器中验收空结果与临时失败后的重试；继续排除私钥、密码、DSN 和原始密钥材料。
+2. 将 DataXX 业务实例迁移为受控 systemd 服务，增加孤立记录清理、运行监控、备份和回滚演练。
+3. 在双写稳定运行后实施 HMAC 登录索引、历史回填和明文移除，并重新执行完整隐私验收。
+4. 将完整 Go 测试中的既有失败单列为上游兼容任务，不跳过失败包或混用旧核心库替代修复。
 
 关键证据包括 `cipher-poc-modern.log`、`sdk-types-modern.log`、`go-compile-all-modern.log`、`wallet-proxy-client.log`、WASM/原生对照测试，以及 Accountly 业务密文服务的成功输出。旧失败证据仍保留，不计为当前成功结果。
 

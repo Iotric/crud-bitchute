@@ -118,3 +118,83 @@ it('keeps registration ciphertext stable in the signed idempotent draft', async 
     idempotencyKey: expect.any(String),
   }));
 });
+
+it('retries encryption instead of caching an empty result', async () => {
+  const encryptedWallet = {
+    ciphertext: 'test-ciphertext',
+    keyGeneration: 'generation-test',
+    cipherFormat: 'keyxx-cipherstring-asn1',
+    algorithm: 'keyxx-cipherstring-public',
+  };
+  const registerOptions = [];
+  mocks.signWalletMessage.mockResolvedValue('0xsignature');
+  mocks.prepareEncryptedWallet
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce(encryptedWallet);
+  mocks.api.mockImplementation(async (path, options) => {
+    if (path === '/wallet-auth/verify-registration') return { canRegister: true };
+    if (path === '/wallet-auth/register') {
+      registerOptions.push(options);
+      if (registerOptions.length === 1) throw new Error('Encrypted wallet data is required.');
+      return { user: { id: 'user-1', username: 'wallet-user' } };
+    }
+    throw new Error(`Unexpected request: ${path}`);
+  });
+
+  render(<WalletAuthPanel mode="register" />);
+  const submit = await screen.findByRole('button', { name: 'Sign and verify wallet' });
+  await waitFor(() => expect(submit.disabled).toBe(false));
+  fireEvent.click(submit);
+  const complete = await screen.findByRole('button', { name: 'Complete registration' });
+  fireEvent.click(complete);
+
+  await screen.findByText('Encrypted wallet data is required.');
+  await waitFor(() => expect(complete.disabled).toBe(false));
+  fireEvent.click(complete);
+
+  await waitFor(() => expect(mocks.login).toHaveBeenCalledOnce());
+  expect(mocks.prepareEncryptedWallet).toHaveBeenCalledTimes(2);
+  expect(registerOptions).toHaveLength(2);
+  expect(registerOptions[0].body.encryptedWallet).toBeUndefined();
+  expect(registerOptions[1].body.encryptedWallet).toEqual(encryptedWallet);
+  expect(registerOptions[1].idempotencyKey).toBe(registerOptions[0].idempotencyKey);
+});
+
+it('reuses valid ciphertext and the idempotency key after a transient failure', async () => {
+  const encryptedWallet = {
+    ciphertext: 'test-ciphertext',
+    keyGeneration: 'generation-test',
+    cipherFormat: 'keyxx-cipherstring-asn1',
+    algorithm: 'keyxx-cipherstring-public',
+  };
+  const registerOptions = [];
+  mocks.signWalletMessage.mockResolvedValue('0xsignature');
+  mocks.prepareEncryptedWallet.mockResolvedValue(encryptedWallet);
+  mocks.api.mockImplementation(async (path, options) => {
+    if (path === '/wallet-auth/verify-registration') return { canRegister: true };
+    if (path === '/wallet-auth/register') {
+      registerOptions.push(options);
+      if (registerOptions.length === 1) throw new Error('Temporary registration failure.');
+      return { user: { id: 'user-1', username: 'wallet-user' } };
+    }
+    throw new Error(`Unexpected request: ${path}`);
+  });
+
+  render(<WalletAuthPanel mode="register" />);
+  const submit = await screen.findByRole('button', { name: 'Sign and verify wallet' });
+  await waitFor(() => expect(submit.disabled).toBe(false));
+  fireEvent.click(submit);
+  const complete = await screen.findByRole('button', { name: 'Complete registration' });
+  fireEvent.click(complete);
+
+  await screen.findByText('Temporary registration failure.');
+  await waitFor(() => expect(complete.disabled).toBe(false));
+  fireEvent.click(complete);
+
+  await waitFor(() => expect(mocks.login).toHaveBeenCalledOnce());
+  expect(mocks.prepareEncryptedWallet).toHaveBeenCalledOnce();
+  expect(registerOptions).toHaveLength(2);
+  expect(registerOptions[0].body.encryptedWallet).toEqual(encryptedWallet);
+  expect(registerOptions[1].body.encryptedWallet).toEqual(encryptedWallet);
+  expect(registerOptions[1].idempotencyKey).toBe(registerOptions[0].idempotencyKey);
+});

@@ -156,9 +156,12 @@ export default function WalletAuthPanel({ mode }) {
     setBusy(true);
     setError('');
     try {
-      if (!Object.hasOwn(currentDraft, 'encryptedWallet')) {
+      if (!currentDraft.encryptedWallet) {
         setStatus('Preparing the encryption component and encrypting your wallet address…');
-        currentDraft.encryptedWallet = await prepareEncryptedWallet(extractWalletIdentity(modal).address);
+        const encryptedWallet = await prepareEncryptedWallet(extractWalletIdentity(modal).address);
+        // Plaintext mode returns null; do not cache that empty result as a
+        // completed encryption attempt if the server requires ciphertext.
+        if (encryptedWallet) currentDraft.encryptedWallet = encryptedWallet;
       }
       setStatus('Securely saving your wallet registration…');
       const result = await api('/wallet-auth/register', {
