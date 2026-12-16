@@ -12,6 +12,7 @@ import {
 } from '../utils.js';
 import { fail } from '../lib/errors.js';
 import { deleteUserAccount } from '../services/user-service.js';
+import { readWalletDatabaseView } from '../services/wallet-database-view-service.js';
 import config from '../config.js';
 
 const router = Router();
@@ -25,6 +26,10 @@ router.get('/me', async (req, res) => {
     select: { id: true, namespace: true, chainId: true, normalizedAddress: true, status: true },
   });
   res.json({ user: publicUser(req.user), wallets });
+});
+
+router.get('/me/database-view', async (req, res) => {
+  res.json(await readWalletDatabaseView(req.user));
 });
 
 router.patch('/me', async (req, res) => {

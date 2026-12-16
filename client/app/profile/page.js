@@ -35,6 +35,7 @@ function Profile() {
             <Avatar src={user.avatarUrl} name={user.name} size="lg" />
             <div className="flex flex-wrap gap-2">
               <Link href="/profile/edit" className={buttonClasses('primary')}>Edit profile</Link>
+              <Link href="/profile/database" className={buttonClasses('secondary')}>Database view</Link>
               <Link href="/profile/password" className={buttonClasses('secondary')}>Change password</Link>
               <Button variant="ghost" onClick={() => logout('/login')}>Log out</Button>
             </div>
