@@ -107,3 +107,18 @@ it('copies the complete ciphertext HEX on request', async () => {
   await waitFor(() => expect(mocks.copy).toHaveBeenCalledWith('3003020101'));
   expect(await screen.findByRole('button', { name: 'Copied' })).toBeTruthy();
 });
+
+it('uses the selection fallback when Clipboard API permission is denied', async () => {
+  mocks.copy.mockRejectedValueOnce(new Error('Permission denied'));
+  const execCommand = vi.fn(() => true);
+  Object.defineProperty(document, 'execCommand', { configurable: true, value: execCommand });
+  render(<DatabaseView />);
+  await screen.findByText('users');
+
+  fireEvent.click(screen.getByText('View full address_ciphertext HEX'));
+  fireEvent.click(screen.getByRole('button', { name: 'Copy HEX' }));
+
+  expect(await screen.findByRole('button', { name: 'Copied' })).toBeTruthy();
+  expect(execCommand).toHaveBeenCalledWith('copy');
+  expect(document.querySelector('textarea')).toBeNull();
+});

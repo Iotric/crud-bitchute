@@ -135,6 +135,30 @@ function WalletRecord({ wallet }) {
   );
 }
 
+async function writeClipboard(value) {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(value);
+      return;
+    } catch {
+      // Embedded browsers may deny Clipboard API permission; use a local selection fallback.
+    }
+  }
+
+  const textarea = document.createElement('textarea');
+  textarea.value = value;
+  textarea.readOnly = true;
+  textarea.style.position = 'fixed';
+  textarea.style.opacity = '0';
+  document.body.appendChild(textarea);
+  textarea.focus();
+  textarea.select();
+  textarea.setSelectionRange(0, value.length);
+  const copied = document.execCommand?.('copy');
+  textarea.remove();
+  if (!copied) throw new Error('Clipboard unavailable');
+}
+
 function CiphertextRecord({ ciphertext }) {
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState('');
@@ -152,7 +176,7 @@ function CiphertextRecord({ ciphertext }) {
   async function copyHex() {
     setCopyError('');
     try {
-      await navigator.clipboard.writeText(ciphertext.storage.ciphertextHex);
+      await writeClipboard(ciphertext.storage.ciphertextHex);
       setCopied(true);
     } catch {
       setCopyError('Copy failed. Expand the HEX value and copy it manually.');
