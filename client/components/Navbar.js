@@ -43,6 +43,8 @@ export default function Navbar() {
       <nav className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4 sm:px-6">
         <Logo />
 
+        <Link href="/admin/database" className={buttonClasses('ghost', 'ml-auto mr-1 !px-3 sm:mr-2')}>Admin</Link>
+
         {loading ? null : user ? (
           <div className="relative" ref={menuRef}>
             <button
