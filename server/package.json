@@ -20,6 +20,7 @@
     "express": "^5.1.0",
     "express-rate-limit": "^8.7.6",
     "express-session": "^1.19.0",
+    "mysql2": "3.11.5",
     "siwe": "^3.0.0",
     "ws": "8.23.0"
   },

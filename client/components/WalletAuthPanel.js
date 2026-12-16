@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Card from './Card';
 import Button from './Button';
 import { api } from '@/lib/api';
+import { prepareEncryptedWallet } from '@/lib/walletCrypto';
 import { useAuth } from '@/lib/AuthContext';
 import {
   extractWalletIdentity,
@@ -155,9 +156,18 @@ export default function WalletAuthPanel({ mode }) {
     setBusy(true);
     setError('');
     try {
+      if (!Object.hasOwn(currentDraft, 'encryptedWallet')) {
+        setStatus('Preparing the encryption component and encrypting your wallet address…');
+        currentDraft.encryptedWallet = await prepareEncryptedWallet(extractWalletIdentity(modal).address);
+      }
+      setStatus('Securely saving your wallet registration…');
       const result = await api('/wallet-auth/register', {
         method: 'POST',
-        body: { challengeId: currentDraft.challengeId, signature: currentDraft.signature },
+        body: {
+          challengeId: currentDraft.challengeId,
+          signature: currentDraft.signature,
+          ...(currentDraft.encryptedWallet ? { encryptedWallet: currentDraft.encryptedWallet } : {}),
+        },
         idempotencyKey: currentDraft.key,
       });
       pendingChallenge.current = null;

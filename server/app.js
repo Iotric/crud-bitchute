@@ -8,6 +8,7 @@ import { destroySession, duplicateMessage, newCsrf, saveSession } from './utils.
 import { HttpError } from './lib/errors.js';
 import authRoutes from './routes/auth.js';
 import walletAuthRoutes from './routes/wallet-auth.js';
+import walletCryptoRoutes from './routes/wallet-crypto.js';
 import userRoutes from './routes/users.js';
 import adminRoutes from './routes/admin.js';
 import requireAuth from './middleware/auth.js';
@@ -41,7 +42,12 @@ app.use('/api', (req, res, next) => {
 async function authConfig(req, res) {
   req.session.csrf ||= newCsrf();
   await saveSession(req);
-  res.json({ csrf: req.session.csrf, chainId: config.walletChainId, mode: 'plaintext-poc' });
+  res.json({
+    csrf: req.session.csrf,
+    chainId: config.walletChainId,
+    mode: 'plaintext-poc',
+    walletPrivacyMode: config.walletPrivacyMode,
+  });
 }
 app.get('/api/auth/config', authConfig);
 app.get('/api/wallet-auth/config', authConfig);
@@ -58,6 +64,7 @@ app.post('/api/auth/logout', async (req, res) => {
 
 app.use('/api/auth', authRoutes);
 app.use('/api/wallet-auth', walletAuthRoutes);
+app.use('/api/wallet-crypto', walletCryptoRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/admin', adminRoutes);
 app.get('/api/protected', requireAuth, (req, res) => {

@@ -1,0 +1,17 @@
+{
+  "abiVersion": 1,
+  "emscripten": "3.1.74",
+  "addressFormat": "evm-lowercase-42",
+  "cipherFormat": "keyxx-cipherstring-asn1-der",
+  "randomness": "webcrypto-getRandomValues",
+  "assets": {
+    "keyxx-wallet.mjs": {
+      "bytes": 85100,
+      "sha256": "70b4414613d8f29e8b0e8abd111ca9b105840149a4fa534b9dc085c6180aa50d"
+    },
+    "keyxx-wallet.wasm": {
+      "bytes": 59840,
+      "sha256": "7c477802fbcec995b8ba677d6149cfcc390d631c23c1db3ed9c05d71cb4b7e3a"
+    }
+  }
+}

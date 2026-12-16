@@ -5,6 +5,12 @@ import { prisma } from '../db.js';
 import requireAuth from '../middleware/auth.js';
 import { establishSession, publicUser, walletUsername } from '../utils.js';
 import { fail } from '../lib/errors.js';
+import { getWalletCryptoConfig, validateEncryptedWallet } from '../lib/wallet-crypto-config.js';
+import {
+  compensateWalletCiphertext,
+  prewriteWalletCiphertext,
+  stableWalletIds,
+} from '../services/wallet-ciphertext-service.js';
 import {
   consumeChallenge,
   createWalletChallenge,
@@ -51,7 +57,7 @@ router.post('/verify-registration', async (req, res) => {
 });
 
 async function registerOrLogin(req, res, intent) {
-  const { challengeId, signature } = req.body || {};
+  const { challengeId, signature, encryptedWallet } = req.body || {};
   const key = req.get('idempotency-key');
   if (!key || key.length > 100) fail(400, 'An idempotency key is required.');
 
@@ -63,7 +69,24 @@ async function registerOrLogin(req, res, intent) {
   }
 
   const verified = await verifyWalletChallenge({ challengeId, signature, intent, sessionId: req.sessionID });
-  const result = await prisma.$transaction(async (tx) => {
+  let ciphertextWrite = null;
+  if (intent === 'register') {
+    const cryptoConfig = await getWalletCryptoConfig();
+    if (cryptoConfig.enabled) {
+      const encrypted = validateEncryptedWallet(encryptedWallet, cryptoConfig);
+      const ids = stableWalletIds(req.sessionID, key);
+      const prewrite = await prewriteWalletCiphertext({
+        ...ids,
+        identity: verified.identity,
+        encrypted,
+      });
+      ciphertextWrite = { ...ids, encrypted, canCompensate: !prewrite.reused };
+    }
+  }
+
+  let result;
+  try {
+    result = await prisma.$transaction(async (tx) => {
     await consumeChallenge(tx, verified.challenge);
     const binding = await tx.walletBinding.findUnique({
       where: { namespace_chainId_normalizedAddress: verified.identity },
@@ -90,7 +113,11 @@ async function registerOrLogin(req, res, intent) {
       }
       if (!user) fail(409, 'Could not allocate a username. Please try again.');
       await tx.walletBinding.create({
-        data: { ...verified.identity, userId: user.id },
+        data: {
+          ...verified.identity,
+          userId: user.id,
+          ...(ciphertextWrite ? { id: ciphertextWrite.walletBindingId } : {}),
+        },
       });
     } else {
       if (!binding) fail(400, 'This wallet is not registered.');
@@ -112,7 +139,21 @@ async function registerOrLogin(req, res, intent) {
       },
     });
     return payload;
-  });
+    });
+  } catch (error) {
+    if (ciphertextWrite?.canCompensate) {
+      try {
+        await compensateWalletCiphertext(ciphertextWrite.ciphertextId, ciphertextWrite.walletBindingId);
+      } catch {
+        console.error('Orphaned encrypted wallet record requires cleanup.', {
+          code: 'WALLET_CIPHERTEXT_COMPENSATION_FAILED',
+          keyGeneration: ciphertextWrite.encrypted.keyGeneration,
+          fingerprint: ciphertextWrite.encrypted.fingerprint.slice(0, 16),
+        });
+      }
+    }
+    throw error;
+  }
 
   await establishSession(req, { userId: result.user.id, authMethod: 'wallet' });
   res.json(result);

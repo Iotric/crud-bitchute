@@ -1,6 +1,7 @@
 import app from './app.js';
 import config from './config.js';
 import { connectDB, disconnectDB } from './db.js';
+import { closeDataxx } from './lib/dataxx.js';
 
 await connectDB();
 const server = app.listen(config.port, config.host, () => {
@@ -9,8 +10,12 @@ const server = app.listen(config.port, config.host, () => {
 
 async function shutdown() {
   server.close(async () => {
-    await disconnectDB();
-    process.exit(0);
+    try {
+      await closeDataxx();
+    } finally {
+      await disconnectDB();
+      process.exit(0);
+    }
   });
 }
 process.on('SIGTERM', shutdown);

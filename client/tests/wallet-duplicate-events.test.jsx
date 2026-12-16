@@ -9,10 +9,12 @@ const mocks = vi.hoisted(() => ({
   extractWalletIdentity: vi.fn(),
   requestWalletChallenge: vi.fn(),
   signWalletMessage: vi.fn(),
+  prepareEncryptedWallet: vi.fn(),
 }));
 
 vi.mock('../lib/api', () => ({ api: mocks.api }));
 vi.mock('../lib/AuthContext', () => ({ useAuth: () => ({ login: mocks.login }) }));
+vi.mock('../lib/walletCrypto', () => ({ prepareEncryptedWallet: mocks.prepareEncryptedWallet }));
 vi.mock('../lib/walletAuth', () => ({
   extractWalletIdentity: mocks.extractWalletIdentity,
   getWalletModal: mocks.getWalletModal,
@@ -49,6 +51,7 @@ beforeEach(() => {
   }));
   mocks.api.mockResolvedValue({ user: { id: 'user-1', username: 'wallet-user' } });
   mocks.login.mockResolvedValue(undefined);
+  mocks.prepareEncryptedWallet.mockResolvedValue(null);
 });
 
 afterEach(() => {
@@ -81,6 +84,37 @@ it('does not cancel a pending signature for duplicate account and network events
   expect(mocks.api).toHaveBeenCalledWith('/wallet-auth/login', expect.objectContaining({
     method: 'POST',
     body: { challengeId: 'challenge-1', signature: '0xsignature' },
+    idempotencyKey: expect.any(String),
+  }));
+});
+
+
+it('keeps registration ciphertext stable in the signed idempotent draft', async () => {
+  const encryptedWallet = {
+    ciphertext: 'test-ciphertext',
+    keyGeneration: 'generation-test',
+    cipherFormat: 'keyxx-cipherstring-asn1',
+    algorithm: 'keyxx-cipherstring-public',
+  };
+  mocks.signWalletMessage.mockResolvedValue('0xsignature');
+  mocks.prepareEncryptedWallet.mockResolvedValue(encryptedWallet);
+  mocks.api.mockImplementation(async (path) => {
+    if (path === '/wallet-auth/verify-registration') return { canRegister: true };
+    return { user: { id: 'user-1', username: 'wallet-user' } };
+  });
+
+  render(<WalletAuthPanel mode="register" />);
+  const submit = await screen.findByRole('button', { name: 'Sign and verify wallet' });
+  await waitFor(() => expect(submit.disabled).toBe(false));
+  fireEvent.click(submit);
+  const complete = await screen.findByRole('button', { name: 'Complete registration' });
+  fireEvent.click(complete);
+
+  await waitFor(() => expect(mocks.login).toHaveBeenCalledOnce());
+  expect(mocks.prepareEncryptedWallet).toHaveBeenCalledWith(identity.address);
+  expect(mocks.api).toHaveBeenCalledWith('/wallet-auth/register', expect.objectContaining({
+    method: 'POST',
+    body: { challengeId: 'challenge-1', signature: '0xsignature', encryptedWallet },
     idempotencyKey: expect.any(String),
   }));
 });

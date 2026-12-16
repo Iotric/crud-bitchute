@@ -8,11 +8,11 @@ Requires=postgresql.service
 Type=simple
 User=accountly
 Group=accountly
-WorkingDirectory=/opt/accountly/releases/v1/server
+WorkingDirectory=/opt/accountly/releases/v2/server
 Environment=NODE_ENV=production
 Environment=PATH=/opt/accountly-node/bin:/usr/local/bin:/usr/bin:/bin
 EnvironmentFile=/opt/accountly/.env
-ExecStart=/opt/accountly-node/bin/node /opt/accountly/releases/v1/server/index.js
+ExecStart=/opt/accountly-node/bin/node /opt/accountly/releases/v2/server/index.js
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=20

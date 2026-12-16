@@ -1,0 +1,5 @@
+{
+  "Replace": {
+    "/opt/dataxx-poc/src/dataxx-mysql-server/internal/fpgacard/cgoflags_sdkv8.go": "/opt/dataxx-poc/patches/cgoflags_sdkv8.go"
+  }
+}

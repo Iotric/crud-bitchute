@@ -1,0 +1,88 @@
+{
+  "database": "dataxx_poc",
+  "tables": {
+    "wallet_address_ciphertexts": {
+      "name": "wallet_address_ciphertexts",
+      "row_identity": ["id"],
+      "columns": {
+        "id": {
+          "type": "varchar(36)",
+          "public_type": "UUID",
+          "physical_types": { "postgresql": "UUID" },
+          "ordinal": 1
+        },
+        "wallet_binding_id": {
+          "type": "varchar(36)",
+          "public_type": "UUID",
+          "physical_types": { "postgresql": "UUID" },
+          "ordinal": 2
+        },
+        "namespace": { "type": "text", "ordinal": 3 },
+        "chain_id": { "type": "text", "ordinal": 4 },
+        "address_ciphertext": {
+          "type": "cipherstring",
+          "public_type": "LONGBLOB",
+          "physical_types": { "postgresql": "BYTEA" },
+          "encrypted": true,
+          "nullable": false,
+          "fhe_ops": ["eq"],
+          "operation_capabilities": [
+            { "name": "predicate.eq", "result_type": "boolean", "deterministic": true }
+          ],
+          "ordinal": 5
+        },
+        "key_generation": { "type": "varchar(64)", "ordinal": 6 },
+        "cipher_format": { "type": "varchar(32)", "ordinal": 7 },
+        "created_at": {
+          "type": "timestamp",
+          "public_type": "TIMESTAMP",
+          "physical_types": { "postgresql": "TIMESTAMPTZ" },
+          "ordinal": 8
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "public_type": "TIMESTAMP",
+          "physical_types": { "postgresql": "TIMESTAMPTZ" },
+          "ordinal": 9
+        }
+      }
+    }
+  },
+  "topology": {
+    "clusters": {
+      "postgresql_primary": {
+        "replica_type": "single_node",
+        "read_balance": "none",
+        "write_balance": "primary",
+        "targets": {
+          "postgresql_0": {
+            "engine": "postgresql",
+            "dsn_ref": "env://DATAXX_POSTGRESQL_DSN",
+            "database": "accountly",
+            "schema": "secure",
+            "role": "primary",
+            "weight": 1
+          }
+        }
+      }
+    },
+    "logical_schemas": {
+      "dataxx_poc": {
+        "default_cluster": "postgresql_primary",
+        "tables": {
+          "wallet_address_ciphertexts": {
+            "kind": "single",
+            "partitions": [
+              {
+                "name": "primary",
+                "target": "postgresql_0",
+                "schema": "secure",
+                "table": "wallet_address_ciphertexts"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

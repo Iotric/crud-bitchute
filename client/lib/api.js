@@ -2,6 +2,11 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || '';
 let csrfToken = '';
 let onUnauthorized = null;
 
+export function apiResourceUrl(path) {
+  const base = API_BASE_URL || window.location.origin;
+  return new URL(path, base).toString();
+}
+
 export function setUnauthorizedHandler(fn) {
   onUnauthorized = fn;
 }
