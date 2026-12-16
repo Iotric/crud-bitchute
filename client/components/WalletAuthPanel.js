@@ -24,6 +24,7 @@ export default function WalletAuthPanel({ mode }) {
   const draft = useRef(null);
   const pendingChallenge = useRef(null);
   const attempt = useRef(0);
+  const identityKey = useRef('');
 
   const cancel = useCallback(async () => {
     attempt.current += 1;
@@ -46,13 +47,21 @@ export default function WalletAuthPanel({ mode }) {
       if (!active) return;
       setModal(instance);
       const update = () => {
+        let nextIdentity = null;
         try {
-          setIdentity(extractWalletIdentity(instance));
-          setStatus('Wallet connected. A signature is still required.');
+          nextIdentity = extractWalletIdentity(instance);
         } catch {
-          setIdentity(null);
-          setStatus('Connect a wallet and switch to Sepolia.');
+          // A disconnected wallet or unsupported network has no usable identity.
         }
+        const nextKey = nextIdentity
+          ? `${nextIdentity.namespace}:${nextIdentity.chainId}:${nextIdentity.address.toLowerCase()}`
+          : '';
+        if (identityKey.current === nextKey) return;
+        identityKey.current = nextKey;
+        setIdentity(nextIdentity);
+        setStatus(nextIdentity
+          ? 'Wallet connected. A signature is still required.'
+          : 'Connect a wallet and switch to Sepolia.');
         setSignatureReady(false);
         setCanRegister(false);
         void cancel();
