@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { api, loadAuthConfig, setUnauthorizedHandler } from './api';
+import { api, clearCsrfToken, loadAuthConfig, setUnauthorizedHandler } from './api';
 
 const AuthContext = createContext(null);
 
@@ -15,6 +15,7 @@ export function AuthProvider({ children }) {
     try {
       await api('/auth/logout', { method: 'POST', body: {}, skipAuthRedirect: true });
     } finally {
+      clearCsrfToken();
       setUser(null);
       router.replace(redirectTo);
     }

@@ -6,6 +6,10 @@ export function setUnauthorizedHandler(fn) {
   onUnauthorized = fn;
 }
 
+export function clearCsrfToken() {
+  csrfToken = '';
+}
+
 export async function loadAuthConfig() {
   const res = await fetch(`${API_BASE_URL}/api/auth/config`, {
     credentials: 'include',
