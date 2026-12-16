@@ -7,6 +7,7 @@ import { requireAdmin } from '../middleware/auth.js';
 import { establishSession, publicUser } from '../utils.js';
 import { fail } from '../lib/errors.js';
 import { deleteUserAccount } from '../services/user-service.js';
+import { readAdminWalletDatabaseView } from '../services/wallet-database-view-service.js';
 
 const router = Router();
 const adminLoginLimit = rateLimit({ windowMs: 60_000, limit: 8, standardHeaders: 'draft-7', legacyHeaders: false });
@@ -17,6 +18,10 @@ router.post('/login', adminLoginLimit, async (req, res) => {
   if (!config.adminPassword || !timingSafeEqual(actual, expected)) fail(401, 'Administrator password is incorrect.');
   await establishSession(req, { admin: true, authMethod: 'admin' });
   res.json({ ok: true });
+});
+
+router.get('/database-view', requireAdmin, async (_req, res) => {
+  res.json(await readAdminWalletDatabaseView());
 });
 
 router.get('/users', requireAdmin, async (_req, res) => {
